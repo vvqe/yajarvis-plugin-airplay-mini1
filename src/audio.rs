@@ -786,6 +786,52 @@ mod tests {
         assert_eq!(got, [0, 1200, -300]);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn mini1_helper_gets_48000_and_mono_pcm() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("airplay-mini1-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let helper = dir.join("mini1-pcm");
+        let out_file = dir.join("out.raw");
+        let arg_file = dir.join("arg.txt");
+        let ld_file = dir.join("ld.txt");
+        std::fs::write(
+            &helper,
+            format!(
+                "#!/bin/sh\nprintf '%s' \"$1\" > '{}'\nprintf '%s' \"$LD_LIBRARY_PATH\" > '{}'\ncat > '{}'\n",
+                arg_file.display(),
+                ld_file.display(),
+                out_file.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut out = Output {
+            sink: Sink { aplay: "/nonexistent/aplay".into(), mini1: Some(helper.to_string_lossy().into_owned()) },
+            child: None,
+            device: "default".into(),
+            mono: false,
+        };
+        let stereo: Vec<u8> = [1000i16, -1000, 2000, 400, -300, -300]
+            .into_iter()
+            .flat_map(i16::to_le_bytes)
+            .collect();
+        out.write(&stereo).unwrap();
+        out.write(&stereo).unwrap();
+        out.close();
+        assert_eq!(std::fs::read_to_string(&arg_file).unwrap(), "48000");
+        assert_eq!(std::fs::read_to_string(&ld_file).unwrap(), crate::station::HELPER_LD);
+        let got: Vec<i16> = std::fs::read(&out_file)
+            .unwrap()
+            .chunks_exact(2)
+            .map(|c| i16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        assert_eq!(got, [0, 1200, -300, 0, 1200, -300]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn queue_orders_and_flushes() {
         let p = Player::new(Arc::default());
