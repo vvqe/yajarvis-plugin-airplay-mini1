@@ -212,6 +212,8 @@ pub struct Player {
     pub clocks: Arc<Clocks>,
     /// Звук в потоке пропал или появился.
     pub changed: OnceLock<Box<dyn Fn() + Send + Sync>>,
+    /// Готовый stereo PCM16 48 кГц (после эквалайзера и мультирума) — для подсветки.
+    pub on_pcm: OnceLock<Box<dyn Fn(&[u8]) + Send + Sync>>,
 }
 
 fn after(a: u32, b: u32) -> i32 {
@@ -220,7 +222,7 @@ fn after(a: u32, b: u32) -> i32 {
 
 impl Player {
     pub fn new(clocks: Arc<Clocks>) -> Arc<Self> {
-        Arc::new(Self { st: Mutex::new(State { duck: 1.0, volume_db: -15.0, hold: i64::MIN, ..Default::default() }), cv: Condvar::new(), clocks, changed: OnceLock::new() })
+        Arc::new(Self { st: Mutex::new(State { duck: 1.0, volume_db: -15.0, hold: i64::MIN, ..Default::default() }), cv: Condvar::new(), clocks, changed: OnceLock::new(), on_pcm: OnceLock::new() })
     }
     fn with<T>(&self, owner: u64, f: impl FnOnce(&mut State) -> T) -> Option<T> {
         let mut st = self.st.lock().unwrap();
@@ -267,6 +269,10 @@ impl Player {
     }
     pub fn playing(&self) -> bool {
         self.st.lock().unwrap().playing
+    }
+    /// Есть открытый поток (играет или стоит на паузе).
+    pub fn connected(&self) -> bool {
+        self.st.lock().unwrap().owner != 0
     }
     /// Действительно слышно: поток идёт, и в нём не тишина.
     pub fn sounding(&self) -> bool {
@@ -606,6 +612,9 @@ impl Player {
                 (chunks, started) = (0, false);
                 std::thread::sleep(Duration::from_millis(500));
                 continue;
+            }
+            if let Some(f) = self.on_pcm.get() {
+                f(&pcm);
             }
             chunks += 1;
         }
