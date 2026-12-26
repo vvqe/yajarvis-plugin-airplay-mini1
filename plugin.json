@@ -1,0 +1,80 @@
+{
+  "id": "airplay-mini1",
+  "name": "AirPlay для Мини 1",
+  "version": "0.1.0",
+  "description": "Колонка Яндекс Станция Мини 1 в списке AirPlay на Mac, iPhone и iPad. Приёмник AirPlay 1 и 2 со звуком через mini1-pcm и громкостью колонки. Форк плагина AirPlay от Marker284.",
+  "author": "vvqe",
+  "kind": "rust",
+  "main": "airplay",
+  "arch": "arm64",
+  "api": 2,
+  "category": "media",
+  "icon": "icon.svg",
+  "provides": [
+    "music"
+  ],
+  "permissions": [
+    "music.pcm"
+  ],
+  "min_core": "0.11.3",
+  "settings": [
+    {
+      "key": "version",
+      "label": "Версия AirPlay",
+      "type": "select",
+      "default": "AirPlay 2",
+      "options": [
+        "AirPlay 2",
+        "AirPlay 1"
+      ],
+      "hint": "AirPlay 2: буфер от обрывов и несколько колонок сразу. AirPlay 1: для старых устройств и программ, задержка около двух секунд"
+    },
+    {
+      "key": "name",
+      "label": "Имя в списке AirPlay",
+      "type": "text",
+      "default": "Яндекс Станция"
+    },
+    {
+      "key": "icon",
+      "label": "Значок в списке AirPlay",
+      "type": "select",
+      "default": "Колонка",
+      "options": [
+        "Колонка",
+        "HomePod mini",
+        "HomePod"
+      ],
+      "hint": "С HomePod колонка представляется телефону как HomePod. Если пропала из списка или не играет, верните «Колонка». Телефон может показать новый значок не сразу"
+    },
+    {
+      "key": "volume",
+      "label": "Громкость с телефона",
+      "type": "select",
+      "default": "Вся колонка",
+      "options": [
+        "Вся колонка",
+        "Только музыка"
+      ],
+      "hint": "Вся колонка: ползунок телефона меняет общую громкость, вместе с Алисой, а «Алиса, громче» двигает ползунок. Только музыка: голос Алисы остаётся прежним"
+    },
+    {
+      "key": "shift",
+      "label": "Сдвиг звука",
+      "type": "range",
+      "min": -500,
+      "max": 500,
+      "step": 10,
+      "unit": "мс",
+      "default": 0,
+      "hint": "Если колонка играет вразнобой с другими: минус — раньше, плюс — позже"
+    },
+    {
+      "key": "verbose",
+      "label": "Подробный журнал",
+      "type": "bool",
+      "default": false,
+      "hint": "Для разбора неполадок"
+    }
+  ]
+}

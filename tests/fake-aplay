@@ -1,0 +1,17 @@
+#!/usr/bin/python3 -I
+# Вместо aplay: читает поток в темпе звуковой карты и пишет, когда что прозвучало.
+import os,sys,time
+out=os.environ.get("FAKE_OUT")
+n=0;t0=None
+while out and os.path.exists(f"{out}.{n}.pcm"): n+=1
+f=open(f"{out}.{n}.pcm" if out else os.devnull,"wb",buffering=0); fd=0; total=0
+while True:
+    b=os.read(fd,3840)
+    if not b: break
+    now=time.monotonic()
+    if t0 is None: t0=now; out and open(f"{out}.{n}.t0","w").write(repr(t0))
+    f.write(b); total+=len(b)
+    # ALSA держит 100 мс вперёд
+    d=t0+total/192000-0.1-time.monotonic()
+    if d>0: time.sleep(d)
+    elif out and d<-0.1 and total>40000: open(f"{out}.{n}.xrun","a").write(f"{total/192000:.3f} {d:.3f}\n")

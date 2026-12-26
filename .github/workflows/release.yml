@@ -1,0 +1,37 @@
+name: Release
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version matches tag
+        if: startsWith(github.ref, 'refs/tags/')
+        run: test "v$(jq -r .version plugin.json)" = "$GITHUB_REF_NAME"
+      - run: rustup update stable && rustup default stable && rustup target add aarch64-unknown-linux-musl armv7-unknown-linux-musleabihf
+      - name: Tests
+        run: cargo test --locked
+      - name: Build
+        run: ./build.sh
+      - name: Checksums
+        run: cd dist && sha256sum jarvis-plugin-*.zip > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v v="## ${GITHUB_REF_NAME#v}" '$0 == v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/SHA256SUMS --title "$GITHUB_REF_NAME" --notes-file notes.md
