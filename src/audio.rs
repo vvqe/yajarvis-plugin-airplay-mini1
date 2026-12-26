@@ -212,7 +212,7 @@ pub struct Player {
     pub clocks: Arc<Clocks>,
     /// Звук в потоке пропал или появился.
     pub changed: OnceLock<Box<dyn Fn() + Send + Sync>>,
-    /// Готовый stereo PCM16 48 кГц (после эквалайзера и мультирума) — для подсветки.
+    /// Готовый stereo PCM16 48 кГц (после эквалайзера и мультирума) — для измерения пульса.
     pub on_pcm: OnceLock<Box<dyn Fn(&[u8]) + Send + Sync>>,
 }
 
@@ -269,10 +269,6 @@ impl Player {
     }
     pub fn playing(&self) -> bool {
         self.st.lock().unwrap().playing
-    }
-    /// Есть открытый поток (играет или стоит на паузе).
-    pub fn connected(&self) -> bool {
-        self.st.lock().unwrap().owner != 0
     }
     /// Действительно слышно: поток идёт, и в нём не тишина.
     pub fn sounding(&self) -> bool {

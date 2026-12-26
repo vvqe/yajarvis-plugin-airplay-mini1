@@ -2,7 +2,7 @@
 mod audio;
 mod clock;
 mod crypto;
-mod led;
+mod meter;
 mod remote;
 mod rtsp;
 mod station;
@@ -233,7 +233,8 @@ struct Shared {
     config: Mutex<Config>,
     receiver: Mutex<Option<Receiver>>,
     error: Mutex<String>,
-    led: Option<Arc<led::LedHandle>>,
+    /// Пульс звука для отдельного плагина подсветки `mini1-ring`.
+    meter: Arc<meter::MeterHandle>,
 }
 
 impl Shared {
@@ -362,19 +363,27 @@ impl Plugin for AirPlay {
                         Err(e) => json!({"error": e, "state": me.state()}),
                     })
                 }
-                "tool" => Err("Нет такого инструмента".into()),
+                "tool" => match params["name"].as_str() {
+                    Some("meter") => Ok(me.meter.sample()),
+                    _ => Err("Нет такого инструмента".into()),
+                },
                 _ => Ok(Value::Null),
             }
         })
+    }
+    fn tools(&self) -> Vec<Value> {
+        vec![json!({
+            "type": "function",
+            "name": "meter",
+            "description": "Служебный инструмент для плагина подсветки mini1-ring: полосы, громкость и удары текущего потока AirPlay.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": false}
+        })]
     }
     fn configure(&self, settings: Map<String, Value>) {
         let new = Config::new(&settings);
         let old = std::mem::replace(&mut *self.0.config.lock().unwrap(), new.clone());
         self.0.player.set_shift(new.shift_ms);
         self.0.station.configure(new.whole);
-        if let Some(led) = &self.0.led {
-            led.set_config(led::LedConfig::from_settings(&settings));
-        }
         if (&old.name, old.v2, old.model, old.verbose) != (&new.name, new.v2, new.model, new.verbose) {
             let me = self.0.clone();
             std::thread::spawn(move || me.restart());
@@ -384,9 +393,6 @@ impl Plugin for AirPlay {
         self.0.player.quit();
         if let Some(r) = self.0.receiver.lock().unwrap().take() {
             r.stop();
-        }
-        if let Some(led) = &self.0.led {
-            led.stop();
         }
     }
 }
@@ -433,9 +439,9 @@ fn standalone(args: &[String]) -> Result<(), String> {
     s.insert("icon".into(), json!(std::env::var("ICON").unwrap_or_default()));
     s.insert("verbose".into(), json!(true));
     let player = Player::new(Arc::new(Clocks::default()));
-    if let Some(led) = led::LedHandle::start(player.clone(), led::LedConfig::default(), None, None) {
-        let _ = player.on_pcm.set(Box::new(move |pcm| led.feed(pcm)));
-    }
+    let meter = meter::MeterHandle::start();
+    let m = meter.clone();
+    let _ = player.on_pcm.set(Box::new(move |pcm| m.feed(pcm)));
     spawn_player(player.clone(), None, args.get(2).map_or("aplay", String::as_str));
     let advertise = std::env::var_os("NO_MDNS").is_none();
     let station = Station::new(player.clone(), false);
@@ -454,16 +460,9 @@ fn main() -> std::io::Result<()> {
     rt.block_on(process::serve_rpc(|init, host| {
         let player = Player::new(Arc::new(Clocks::default()));
         let config = Config::new(&init.settings);
-        let led = led::LedHandle::start(
-            player.clone(),
-            led::LedConfig::from_settings(&init.settings),
-            Some(host.clone()),
-            Some(tokio::runtime::Handle::current()),
-        );
-        if let Some(led) = &led {
-            let led = led.clone();
-            let _ = player.on_pcm.set(Box::new(move |pcm| led.feed(pcm)));
-        }
+        let meter = meter::MeterHandle::start();
+        let m = meter.clone();
+        let _ = player.on_pcm.set(Box::new(move |pcm| m.feed(pcm)));
         let shared = Arc::new(Shared {
             station: Station::new(player.clone(), config.whole),
             dir: ".".into(),
@@ -472,7 +471,7 @@ fn main() -> std::io::Result<()> {
             config: Mutex::new(config),
             receiver: Mutex::default(),
             error: Mutex::default(),
-            led,
+            meter,
         });
         spawn_player(player, Some(router(host.clone(), tokio::runtime::Handle::current())), "/usr/bin/aplay");
         let me = Arc::downgrade(&shared);
