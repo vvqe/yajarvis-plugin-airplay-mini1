@@ -668,9 +668,9 @@ impl Output {
             use std::os::fd::AsRawFd;
             // На Мини 1 нет пригодного aplay: ядро выводит звук через 32-битный
             // helper mini1-pcm, который читает моно 48 кГц и сам микширует с Алисой.
-            let helper = self.sink.mini1.as_deref().filter(|_| self.device == "default");
-            let mut cmd = if let Some(helper) = helper {
-                let mut c = Command::new(helper);
+            let use_helper = self.device == "default" && self.sink.mini1.is_some();
+            let mut cmd = if use_helper {
+                let mut c = Command::new(self.sink.mini1.as_deref().unwrap());
                 c.arg("48000").env("LD_LIBRARY_PATH", crate::station::HELPER_LD);
                 c
             } else {
@@ -685,7 +685,7 @@ impl Output {
             let stdin = child.stdin.take().unwrap();
             // Маленький канал: меньше задержка паузы и точнее синхронизация.
             unsafe { libc::fcntl(stdin.as_raw_fd(), libc::F_SETPIPE_SZ, PIPE_BYTES) };
-            self.mono = helper.is_some();
+            self.mono = use_helper;
             self.child = Some((child, stdin));
         }
         if self.mono {
